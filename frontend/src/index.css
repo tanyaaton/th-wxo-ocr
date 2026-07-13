@@ -1,0 +1,24 @@
+/* IBM Plex Sans font */
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+
+/* Carbon Design System global reset & tokens */
+@use '@carbon/react';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  background-color: #f4f4f4; /* Carbon $layer-01 */
+  color: #161616;             /* Carbon $text-primary */
+}

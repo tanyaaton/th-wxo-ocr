@@ -1,0 +1,132 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Quotation Extraction API — WXO Tool",
+    "description": "OpenAPI spec for WatsonX Orchestrate HTTP tool import. Exposes the POST /quotations endpoint so the WXO agent can persist extracted quotation fields to the backend.",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "https://YOUR_NGROK_URL",
+      "description": "Replace with your ngrok public URL during local dev, or the Code Engine URL in production."
+    }
+  ],
+  "paths": {
+    "/quotations": {
+      "post": {
+        "operationId": "createQuotation",
+        "summary": "Save an extracted quotation to the database",
+        "description": "Called by the WatsonX Orchestrate agent after extracting quotation fields from an uploaded document. Stores the record and returns the created object with its assigned ID.",
+        "tags": ["quotations"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationCreate"
+              },
+              "example": {
+                "quotation_number": "QT-2025-0047",
+                "date": "July 14, 2025",
+                "project_scope": "Cloud Migration Phase 1",
+                "grand_total": "$34,000.00",
+                "bill_to": "Clearwater Digital Inc., Ms. Rachel Torres, CTO",
+                "address": "45 Market Street, Suite 800, San Francisco, CA 94105",
+                "document_url": "https://wo-archer-storage-bucket-woprod.s3.amazonaws.com/uploaded_files/d19d70c4-4e29-443a-aee5-c3df076df174/quotation_1_modern_corporate.docx"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quotation created successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error — one or more required fields are missing or malformed."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QuotationCreate": {
+        "type": "object",
+        "required": [
+          "quotation_number",
+          "date",
+          "project_scope",
+          "grand_total",
+          "bill_to",
+          "address"
+        ],
+        "properties": {
+          "quotation_number": {
+            "type": "string",
+            "description": "Unique quotation identifier extracted from the document.",
+            "example": "QT-2025-0047"
+          },
+          "date": {
+            "type": "string",
+            "description": "Quotation date as it appears in the document.",
+            "example": "July 14, 2025"
+          },
+          "project_scope": {
+            "type": "string",
+            "description": "Project or scope description from the document.",
+            "example": "Cloud Migration Phase 1"
+          },
+          "grand_total": {
+            "type": "string",
+            "description": "Grand total amount including currency symbol.",
+            "example": "$34,000.00"
+          },
+          "bill_to": {
+            "type": "string",
+            "description": "Full billing recipient — company name and contact person.",
+            "example": "Clearwater Digital Inc., Ms. Rachel Torres, CTO"
+          },
+          "address": {
+            "type": "string",
+            "description": "Full billing address extracted from the document.",
+            "example": "45 Market Street, Suite 800, San Francisco, CA 94105"
+          },
+          "document_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pre-signed S3 URL of the source document uploaded to WatsonX Orchestrate.",
+            "example": "https://wo-archer-storage-bucket-woprod.s3.amazonaws.com/..."
+          }
+        }
+      },
+      "QuotationRead": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Server-assigned unique ID."
+          },
+          "quotation_number": { "type": "string" },
+          "date": { "type": "string" },
+          "project_scope": { "type": "string" },
+          "grand_total": { "type": "string" },
+          "bill_to": { "type": "string" },
+          "address": { "type": "string" },
+          "document_url": { "type": "string", "nullable": true },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp of record creation."
+          }
+        }
+      }
+    }
+  }
+}
