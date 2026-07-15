@@ -42,12 +42,18 @@ app = FastAPI(
 )
 
 # ---------------------------------------------------------------------------
-# CORS — allow the React dev server and any ngrok tunnel.
-# Tighten before Code Engine deployment.
+# CORS — allow the React dev server and the deployed frontend.
+# Set FRONTEND_URL env var on Code Engine to the frontend's public URL,
+# e.g. https://quotation-frontend.<random>.us-south.codeengine.appdomain.cloud
 # ---------------------------------------------------------------------------
+_FRONTEND_URL = os.getenv("FRONTEND_URL", "")
+_cors_origins = ["http://localhost:3000", "http://localhost:5173"]
+if _FRONTEND_URL:
+    _cors_origins.append(_FRONTEND_URL.rstrip("/"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,6 +1,16 @@
 # Deploying the Backend to IBM Code Engine
 
-This guide walks through building the container image with Podman, pushing it to IBM Container Registry (ICR), and deploying it as a Code Engine application.
+This guide walks through building the container image with Podman, pushing it to Docker Hub, and deploying it as a Code Engine application.
+
+## Current Deployment
+
+The backend is already live at:
+```
+https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud
+```
+- **Docker Hub image:** `docker.io/fishdemo2025/quotation-backend:latest`
+- **Code Engine project:** `ce-691000zyv1` (region: `eu-de`)
+- **Code Engine app name:** `application-8b`
 
 ---
 
@@ -10,172 +20,118 @@ This guide walks through building the container image with Podman, pushing it to
 |------|---------|
 | IBM Cloud CLI | https://cloud.ibm.com/docs/cli |
 | Code Engine plugin | `ibmcloud plugin install code-engine` |
-| Container Registry plugin | `ibmcloud plugin install container-registry` |
 | Podman | https://podman.io/docs/installation — macOS: `brew install podman` |
+| Docker Hub account | https://hub.docker.com |
 
 ---
 
-## Step 1 — Log in to IBM Cloud
+## Re-deploying After Code Changes
+
+Run these commands from the **repo root**.
+
+### 1 — Build the image
+
+> Always use `--platform linux/amd64` — Code Engine runs on amd64. Without this flag the image built on Apple Silicon (arm64) will crash on startup.
+
+```bash
+podman build \
+  --platform linux/amd64 \
+  -t docker.io/fishdemo2025/quotation-backend:latest \
+  ./backend
+```
+
+### 2 — Push to Docker Hub
+
+```bash
+podman push docker.io/fishdemo2025/quotation-backend:latest
+```
+
+### 3 — Update the Code Engine application
+
+```bash
+# Target the right account / region / project
+ibmcloud login --sso
+ibmcloud target -r eu-de -g eid-6a57160a0cfb9b5a5a0f16f2
+ibmcloud ce project select --name ce-691000zyv1
+
+# Deploy the new image
+ibmcloud ce app update \
+  --name application-8b \
+  --image docker.io/fishdemo2025/quotation-backend:latest \
+  --port 8080
+```
+
+### 4 — Verify
+
+```bash
+curl https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud/
+# Expected: {"status":"ok","service":"quotation-extraction-api"}
+
+curl https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud/quotations
+# Expected: [...] or []
+```
+
+---
+
+## First-Time Deployment (new environment)
+
+### 1 — Log in and set up Podman
 
 ```bash
 ibmcloud login --sso
-# Follow the browser prompt, paste the one-time passcode back in the terminal
-
-# If your account has multiple resource groups, target the right one:
-ibmcloud target -g Default
+podman machine init   # only needed once
+podman machine start
+podman login docker.io
 ```
 
----
-
-## Step 2 — Set Up IBM Container Registry
+### 2 — Build and push
 
 ```bash
-# Log Podman into ICR
-ibmcloud cr login --client podman
-
-# Create a namespace (once per account — skip if you already have one)
-ibmcloud cr namespace-add quotation-app
-
-# Verify
-ibmcloud cr namespace-list
-```
-
----
-
-## Step 3 — Build & Push the Container Image
-
-Run these commands from the **project root** (not inside `backend/`):
-
-```bash
-# Build — tags the image for ICR
 podman build \
-  -t icr.io/quotation-app/quotation-backend:latest \
+  --platform linux/amd64 \
+  -t docker.io/<DOCKERHUB_USERNAME>/quotation-backend:latest \
   ./backend
 
-# Push to ICR
-podman push icr.io/quotation-app/quotation-backend:latest
+podman push docker.io/<DOCKERHUB_USERNAME>/quotation-backend:latest
 ```
 
-> **Apple Silicon (M1/M2/M3)?** Build for `linux/amd64` so it runs on Code Engine:
-> ```bash
-> podman build \
->   --platform linux/amd64 \
->   -t icr.io/quotation-app/quotation-backend:latest \
->   ./backend
->
-> podman push icr.io/quotation-app/quotation-backend:latest
-> ```
->
-> If you see `Error: no podman machine is running`, start the Podman VM first:
-> ```bash
-> podman machine init   # only needed once
-> podman machine start
-> ```
-
----
-
-## Step 4 — Create a Code Engine Project
+### 3 — Create a Code Engine project
 
 ```bash
-# Create a project (once — skip if you already have one)
 ibmcloud ce project create --name quotation-project
-
-# Target it for all subsequent ce commands
 ibmcloud ce project select --name quotation-project
 ```
 
----
-
-## Step 5 — Give Code Engine Access to ICR
-
-Code Engine needs an IAM service ID with pull rights to read your image.
+### 4 — Give Code Engine access to Docker Hub
 
 ```bash
-# Create a registry secret (replace REGION with e.g. us-south)
 ibmcloud ce registry create \
-  --name icr-secret \
-  --server icr.io \
-  --username iamapikey \
-  --password $(ibmcloud iam api-key-create ce-icr-key --output json | python3 -c "import sys,json; print(json.load(sys.stdin)['apikey'])")
+  --name dockerhub-secret \
+  --server docker.io \
+  --username <DOCKERHUB_USERNAME> \
+  --password <DOCKERHUB_ACCESS_TOKEN>
 ```
 
----
+> Generate a Docker Hub access token at https://hub.docker.com/settings/security
 
-## Step 6 — Create the Code Engine Application
+### 5 — Create the application
 
 ```bash
 ibmcloud ce application create \
   --name quotation-backend \
-  --image icr.io/quotation-app/quotation-backend:latest \
-  --registry-secret icr-secret \
-  --port 8000 \
+  --image docker.io/<DOCKERHUB_USERNAME>/quotation-backend:latest \
+  --registry-secret dockerhub-secret \
+  --port 8080 \
   --min-scale 1 \
   --max-scale 3 \
   --cpu 0.25 \
   --memory 0.5G \
   --env DATABASE_URL=sqlite:///./quotations.db \
-  --env API_KEY=changeme
+  --env API_KEY=<strong-random-secret> \
+  --env FRONTEND_URL=https://<your-frontend-url>
 ```
 
-> **Important — change `API_KEY`** to a strong random secret before deploying.
-> Generate one with: `python3 -c "import secrets; print(secrets.token_hex(32))"`
-
-Once deployed, Code Engine prints the public URL:
-```
-https://quotation-backend.<random>.us-south.codeengine.appdomain.cloud
-```
-
-Copy that URL — you need it for the next two steps.
-
----
-
-## Step 7 — Record the URL
-
-1. Paste the URL into [`wxo/url.txt`](../wxo/url.txt):
-   ```
-   https://quotation-backend.<random>.us-south.codeengine.appdomain.cloud
-   ```
-
-2. Update `servers[0].url` in [`wxo/api-spec.json`](../wxo/api-spec.json) to the same value.
-
-3. Update the frontend environment variable (create `frontend/.env.production`):
-   ```
-   VITE_API_BASE_URL=https://quotation-backend.<random>.us-south.codeengine.appdomain.cloud
-   ```
-
----
-
-## Step 8 — Verify the Deployment
-
-```bash
-# Check the app status
-ibmcloud ce application get --name quotation-backend
-
-# Hit the health endpoint
-curl https://quotation-backend.<random>.us-south.codeengine.appdomain.cloud/
-# Expected: {"status":"ok","service":"quotation-extraction-api"}
-
-# List quotations
-curl https://quotation-backend.<random>.us-south.codeengine.appdomain.cloud/quotations
-# Expected: []
-```
-
----
-
-## Updating the Application (Re-deploy)
-
-After making code changes:
-
-```bash
-# Rebuild and push
-podman build -t icr.io/quotation-app/quotation-backend:latest ./backend
-podman push icr.io/quotation-app/quotation-backend:latest
-
-# Trigger a new revision in Code Engine
-ibmcloud ce application update \
-  --name quotation-backend \
-  --image icr.io/quotation-app/quotation-backend:latest
-```
+> Generate a strong API key: `python3 -c "import secrets; print(secrets.token_hex(32))"`
 
 ---
 
@@ -183,8 +139,9 @@ ibmcloud ce application update \
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | `sqlite:///./quotations.db` | SQLite for now. Change to `postgresql://...` for a managed DB. |
-| `API_KEY` | *(unset = no auth)* | Set to a secret string to enforce `X-API-Key` header on write endpoints. |
+| `DATABASE_URL` | `sqlite:///./quotations.db` | SQLite for containers. Change to `postgresql://...` for persistence. |
+| `API_KEY` | *(unset = no auth)* | Set to enforce `X-API-Key` header on write endpoints (`POST`, `DELETE`). |
+| `FRONTEND_URL` | *(unset)* | Public URL of the React frontend. Added to CORS `allow_origins` at startup. |
 
 ---
 
@@ -193,14 +150,12 @@ ibmcloud ce application update \
 IBM Cloud Databases for PostgreSQL pairs well with Code Engine:
 
 ```bash
-# After provisioning an IBM Cloud Databases for PostgreSQL instance,
-# get the connection string from the service credentials and update:
 ibmcloud ce application update \
-  --name quotation-backend \
+  --name application-8b \
   --env DATABASE_URL="postgresql://user:pass@host:port/dbname"
 ```
 
-No code changes required — SQLAlchemy handles the rest.
+No code changes required — SQLAlchemy handles both databases.
 
 ---
 
@@ -208,7 +163,9 @@ No code changes required — SQLAlchemy handles the rest.
 
 | Symptom | Fix |
 |---------|-----|
+| `SSL_ERROR_SYSCALL` from macOS curl | macOS LibreSSL bug — use `python3 -c "import urllib.request; ..."` or test from Linux |
+| App returns 503 / TLS drop | Check port: Code Engine requires `--port 8080`. Verify with `ibmcloud ce app get --name application-8b` |
 | `ImagePullBackOff` | Check the registry secret: `ibmcloud ce registry list` |
-| `502 Bad Gateway` | App crashed on startup — check logs: `ibmcloud ce application logs --name quotation-backend` |
-| CORS errors from frontend | Add the frontend's Code Engine URL to `allow_origins` in `main.py` and re-deploy |
+| App crashes on startup | Check logs: `ibmcloud ce application logs --name application-8b` |
+| CORS errors from frontend | Add the frontend URL via `--env FRONTEND_URL=<url>` and redeploy |
 | SQLite data lost on restart | Expected — SQLite is ephemeral in containers. Migrate to PostgreSQL for persistence. |

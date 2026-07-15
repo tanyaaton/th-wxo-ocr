@@ -3,7 +3,7 @@
  * Thin fetch wrappers for all backend /quotations endpoints.
  */
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud'
 
 export async function fetchQuotations() {
   const res = await fetch(`${BASE_URL}/quotations`)

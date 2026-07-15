@@ -16,7 +16,7 @@ WXO Agent reads document, extracts 7 fields
 Agent calls POST /quotations (HTTP Tool)
         │
         ▼
-Record appears in React Dashboard at localhost:3000
+Record appears in React Dashboard
 ```
 
 ---
@@ -24,67 +24,27 @@ Record appears in React Dashboard at localhost:3000
 ## Prerequisites
 
 - Access to a WatsonX Orchestrate environment
-- Backend running locally (`uvicorn main:app --reload --port 8000`)
-- Frontend running locally (`npm run dev` from `frontend/`)
-- [ngrok](https://ngrok.com/) installed (free account sufficient)
+- Backend is already deployed at:
+  `https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud`
+
+No ngrok or local backend required.
 
 ---
 
-## Step 1 — Expose the Local Backend via ngrok
-
-WatsonX Orchestrate needs a publicly reachable URL to call the backend.
-
-```bash
-# In a separate terminal — keep this running
-ngrok http 8000
-```
-
-ngrok will output a URL like:
-```
-Forwarding  https://abc123.ngrok-free.app -> http://localhost:8000
-```
-
-Copy the **https** URL — you'll need it in the next step.
-
----
-
-## Step 2 — Update the OpenAPI Tool Spec
-
-Edit `wxo/api-spec.json` and replace the placeholder server URL (also update `wxo/url.txt` with the same value):
-
-```json
-"servers": [
-  {
-    "url": "https://abc123.ngrok-free.app"
-  }
-]
-```
-
-The spec is also served live at:
-```
-http://localhost:8000/openapi-tool.json
-```
-or via ngrok:
-```
-https://abc123.ngrok-free.app/openapi-tool.json
-```
-
----
-
-## Step 3 — Import the HTTP Tool into WatsonX Orchestrate
+## Step 1 — Import the HTTP Tool into WatsonX Orchestrate
 
 1. Log in to your WatsonX Orchestrate environment.
 2. Navigate to **Skills & Apps → Add Skill → From API**.
-3. Paste the ngrok URL for the spec:
+3. Upload `wxo/api-spec.json` directly, or paste the live spec URL:
    ```
-   https://abc123.ngrok-free.app/openapi-tool.json
+   https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud/openapi-tool.json
    ```
-4. WXO will parse the spec and show the `createQuotation` operation.
+4. WXO will parse the spec and show the available operations (`createQuotation`, `listQuotations`, etc.).
 5. Click **Add skill** — WXO registers the tool.
 
 ---
 
-## Step 4 — Create / Configure the AI Agent
+## Step 2 — Create / Configure the AI Agent
 
 1. In WXO, navigate to **AI Agents → Create Agent**.
 2. Give it a name, e.g. `Quotation Extractor`.
@@ -114,7 +74,7 @@ the request (document_url is optional).
 
 ---
 
-## Step 5 — Test the Integration
+## Step 3 — Test the Integration
 
 1. In WXO, start a conversation with the Quotation Extractor agent.
 2. Provide the document URL — for example:
@@ -123,17 +83,20 @@ the request (document_url is optional).
    https://wo-archer-storage-bucket-woprod.s3.amazonaws.com/uploaded_files/d19d70c4-4e29-443a-aee5-c3df076df174/quotation_1_modern_corporate.docx?AWSAccessKeyId=...
    ```
 3. The agent should extract all 7 fields and call the `createQuotation` tool.
-4. Open the dashboard at **http://localhost:3000** — the new record should appear immediately in the table tagged **WXO Agent**.
+4. Verify the record was saved:
+   ```bash
+   curl https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud/quotations
+   ```
 
 ---
 
-## Step 6 — Verify with Sample Documents
+## Step 4 — Verify with Sample Documents
 
 Sample `.docx` files are in the `document/` directory:
 - `document/quotation_1_modern_corporate.docx`
 - `document/quotation_2_classic_formal.docx`
 
-You can upload these directly to WXO or reference them via a pre-signed URL.
+Upload these directly to WXO or reference them via a pre-signed S3 URL.
 
 ---
 
@@ -141,16 +104,7 @@ You can upload these directly to WXO or reference them via a pre-signed URL.
 
 | Symptom | Fix |
 |---------|-----|
-| WXO can't reach the backend | Check ngrok is running and the URL in `openapi-tool.json` is current |
-| 422 Validation Error from API | Agent sent wrong field names — check the tool schema matches `QuotationCreate` |
-| Record not appearing in dashboard | Check backend is running and frontend `VITE_API_BASE_URL` points to the right host |
-| ngrok session expired | Free ngrok sessions expire every 2 hours — restart ngrok and update the server URL |
-
----
-
-## Production Deployment (Future)
-
-When the backend is deployed to IBM Code Engine:
-1. Replace the ngrok URL in WXO's tool configuration with the Code Engine application URL.
-2. Set `API_KEY` in Code Engine environment variables.
-3. Add `X-API-Key: <your-secret>` to the WXO tool's authentication header configuration.
+| WXO can't reach the backend | Verify the backend is healthy: `curl https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud/` |
+| 422 Validation Error from API | Agent sent wrong field names — check the tool schema matches `QuotationCreate` in `wxo/api-spec.json` |
+| Record not appearing in dashboard | Check the frontend `VITE_API_BASE_URL` points to the Code Engine URL |
+| Backend returns 503 | App may have scaled to zero — retry after a few seconds (Code Engine cold start) |

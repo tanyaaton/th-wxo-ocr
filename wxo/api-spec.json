@@ -1,40 +1,29 @@
 {
-  "_comment": "SERVER URL: paste your Code Engine URL into wxo/url.txt, then update servers[0].url below to match.",
-  "openapi": "3.0.3",
+  "openapi": "3.1.0",
   "info": {
     "title": "Quotation Extraction API",
-    "description": "Full OpenAPI spec for the Quotation Extraction backend. Import into WatsonX Orchestrate as an HTTP tool. The server URL must match the value in wxo/url.txt.",
-    "version": "0.1.0",
-    "contact": {
-      "name": "Quotation Manager",
-      "url": "https://YOUR_CODE_ENGINE_URL"
-    }
+    "description": "Backend for the IBM-style Quotation Dashboard. Receives extracted quotation data from WatsonX Orchestrate and serves it to the React frontend.",
+    "version": "0.1.0"
   },
   "servers": [
     {
-      "url": "https://YOUR_CODE_ENGINE_URL",
-      "description": "Production — IBM Code Engine. Replace with the URL from wxo/url.txt after deployment."
+      "url": "https://application-8b.2cbwqavd66qn.eu-de.codeengine.appdomain.cloud",
+      "description": "Production — IBM Code Engine (eu-de)"
     }
   ],
   "paths": {
     "/": {
       "get": {
-        "operationId": "healthCheck",
-        "summary": "Health check",
-        "description": "Returns service status. Use to verify the backend is reachable from WXO.",
         "tags": ["health"],
+        "summary": "Health Check",
+        "description": "Health-check endpoint.",
+        "operationId": "health_check__get",
         "responses": {
           "200": {
-            "description": "Service is running.",
+            "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": { "type": "string", "example": "ok" },
-                    "service": { "type": "string", "example": "quotation-extraction-api" }
-                  }
-                }
+                "schema": {}
               }
             }
           }
@@ -43,18 +32,19 @@
     },
     "/quotations": {
       "get": {
-        "operationId": "listQuotations",
-        "summary": "List all quotations",
-        "description": "Returns all quotation records ordered by most-recently created first.",
         "tags": ["quotations"],
+        "summary": "List Quotations",
+        "description": "Return all quotation records, newest first.",
+        "operationId": "list_quotations_quotations_get",
         "responses": {
           "200": {
-            "description": "Array of quotation records.",
+            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/QuotationRead" }
+                  "items": { "$ref": "#/components/schemas/QuotationRead" },
+                  "title": "Response List Quotations Quotations Get"
                 }
               }
             }
@@ -62,30 +52,32 @@
         }
       },
       "post": {
-        "operationId": "createQuotation",
-        "summary": "Save an extracted quotation to the database",
-        "description": "Called by the WatsonX Orchestrate agent after extracting quotation fields from an uploaded document. Also called by the dashboard manual-add form. Stores the record and returns the created object with its assigned ID.",
         "tags": ["quotations"],
+        "summary": "Create Quotation",
+        "description": "Create a new quotation record.\n\nCalled by:\n- The React dashboard manual-add form\n- WatsonX Orchestrate agent after extracting fields from a document",
+        "operationId": "create_quotation_quotations_post",
+        "parameters": [
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string" }, { "type": "null" }],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/QuotationCreate" },
-              "example": {
-                "quotation_number": "QT-2025-0047",
-                "date": "July 14, 2025",
-                "project_scope": "Cloud Migration Phase 1",
-                "grand_total": "$34,000.00",
-                "bill_to": "Clearwater Digital Inc., Ms. Rachel Torres, CTO",
-                "address": "45 Market Street, Suite 800, San Francisco, CA 94105",
-                "document_url": "https://wo-archer-storage-bucket-woprod.s3.amazonaws.com/uploaded_files/d19d70c4-4e29-443a-aee5-c3df076df174/quotation_1_modern_corporate.docx"
-              }
+              "schema": { "$ref": "#/components/schemas/QuotationCreate" }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Quotation created successfully.",
+            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/QuotationRead" }
@@ -93,31 +85,44 @@
             }
           },
           "422": {
-            "description": "Validation error — one or more required fields are missing or malformed."
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
+              }
+            }
           }
         }
       }
     },
     "/quotations/{quotation_id}": {
       "get": {
-        "operationId": "getQuotation",
-        "summary": "Get a single quotation by ID",
         "tags": ["quotations"],
+        "summary": "Get Quotation Endpoint",
+        "description": "Return a single quotation by ID.",
+        "operationId": "get_quotation_endpoint_quotations__quotation_id__get",
         "parameters": [
           {
             "name": "quotation_id",
             "in": "path",
             "required": true,
-            "schema": { "type": "integer" },
-            "description": "The numeric ID of the quotation record."
+            "schema": { "type": "integer", "title": "Quotation Id" }
           }
         ],
         "responses": {
           "200": {
-            "description": "Quotation record.",
+            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/QuotationRead" }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
               }
             }
           },
@@ -125,20 +130,37 @@
         }
       },
       "delete": {
-        "operationId": "deleteQuotation",
-        "summary": "Delete a quotation by ID",
         "tags": ["quotations"],
+        "summary": "Delete Quotation",
+        "description": "Delete a quotation by ID.",
+        "operationId": "delete_quotation_quotations__quotation_id__delete",
         "parameters": [
           {
             "name": "quotation_id",
             "in": "path",
             "required": true,
-            "schema": { "type": "integer" },
-            "description": "The numeric ID of the quotation record to delete."
+            "schema": { "type": "integer", "title": "Quotation Id" }
+          },
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string" }, { "type": "null" }],
+              "title": "X-Api-Key"
+            }
           }
         ],
         "responses": {
-          "204": { "description": "Quotation deleted successfully." },
+          "204": { "description": "Successful Response" },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
+              }
+            }
+          },
           "404": { "description": "Quotation not found." }
         }
       }
@@ -148,65 +170,94 @@
     "schemas": {
       "QuotationCreate": {
         "type": "object",
+        "title": "QuotationCreate",
+        "description": "Payload accepted by POST /quotations (from dashboard form or WXO agent).",
         "required": ["quotation_number", "date", "project_scope", "grand_total", "bill_to", "address"],
         "properties": {
           "quotation_number": {
             "type": "string",
-            "description": "Unique quotation identifier extracted from the document.",
-            "example": "QT-2025-0047"
+            "title": "Quotation Number",
+            "examples": ["QT-2025-0047"]
           },
           "date": {
             "type": "string",
-            "description": "Quotation date as it appears in the document.",
-            "example": "July 14, 2025"
+            "title": "Date",
+            "examples": ["July 14, 2025"]
           },
           "project_scope": {
             "type": "string",
-            "description": "Project or scope description from the document.",
-            "example": "Cloud Migration Phase 1"
+            "title": "Project Scope",
+            "examples": ["Cloud Migration Phase 1"]
           },
           "grand_total": {
             "type": "string",
-            "description": "Grand total amount including currency symbol.",
-            "example": "$34,000.00"
+            "title": "Grand Total",
+            "examples": ["$34,000.00"]
           },
           "bill_to": {
             "type": "string",
-            "description": "Full billing recipient — company name and contact person.",
-            "example": "Clearwater Digital Inc., Ms. Rachel Torres, CTO"
+            "title": "Bill To",
+            "examples": ["Clearwater Digital Inc., Ms. Rachel Torres, CTO"]
           },
           "address": {
             "type": "string",
-            "description": "Full billing address extracted from the document.",
-            "example": "45 Market Street, Suite 800, San Francisco, CA 94105"
+            "title": "Address",
+            "examples": ["45 Market Street, Suite 800, San Francisco, CA 94105"]
           },
           "document_url": {
-            "type": "string",
-            "nullable": true,
-            "description": "Pre-signed S3 URL of the source document uploaded to WatsonX Orchestrate. Omit for manual entries.",
-            "example": "https://wo-archer-storage-bucket-woprod.s3.amazonaws.com/..."
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Document Url",
+            "examples": ["https://s3.amazonaws.com/..."]
           }
         }
       },
       "QuotationRead": {
         "type": "object",
+        "title": "QuotationRead",
+        "description": "Response schema — includes server-assigned id and created_at timestamp.",
+        "required": ["id", "quotation_number", "date", "project_scope", "grand_total", "bill_to", "address", "document_url", "created_at"],
         "properties": {
-          "id": {
-            "type": "integer",
-            "description": "Server-assigned unique ID."
+          "id": { "type": "integer", "title": "Id" },
+          "quotation_number": { "type": "string", "title": "Quotation Number" },
+          "date": { "type": "string", "title": "Date" },
+          "project_scope": { "type": "string", "title": "Project Scope" },
+          "grand_total": { "type": "string", "title": "Grand Total" },
+          "bill_to": { "type": "string", "title": "Bill To" },
+          "address": { "type": "string", "title": "Address" },
+          "document_url": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Document Url"
           },
-          "quotation_number": { "type": "string" },
-          "date": { "type": "string" },
-          "project_scope": { "type": "string" },
-          "grand_total": { "type": "string" },
-          "bill_to": { "type": "string" },
-          "address": { "type": "string" },
-          "document_url": { "type": "string", "nullable": true },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "description": "UTC timestamp of record creation (ISO 8601)."
+            "title": "Created At"
           }
+        }
+      },
+      "HTTPValidationError": {
+        "type": "object",
+        "title": "HTTPValidationError",
+        "properties": {
+          "detail": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ValidationError" },
+            "title": "Detail"
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "title": "ValidationError",
+        "required": ["loc", "msg", "type"],
+        "properties": {
+          "loc": {
+            "type": "array",
+            "items": { "anyOf": [{ "type": "string" }, { "type": "integer" }] },
+            "title": "Location"
+          },
+          "msg": { "type": "string", "title": "Message" },
+          "type": { "type": "string", "title": "Error Type" }
         }
       }
     }
